@@ -115,9 +115,13 @@ async function render() {
 
 // ---------- Podcasts tab ----------
 async function renderLibrary() {
-  const subs = (await db.getAll('podcasts')).sort((a, b) => a.title.localeCompare(b.title));
+  const subs = await db.getAll('podcasts');
   const all = await db.getAll('episodes');
   const byFeed = new Map(subs.map(s => [s.feedUrl, s]));
+  // Shows with the most recently published episode first (not the most recently listened).
+  const newest = new Map();
+  for (const e of all) if (byFeed.has(e.feedUrl) && e.pubDate > (newest.get(e.feedUrl) || 0)) newest.set(e.feedUrl, e.pubDate);
+  subs.sort((a, b) => (newest.get(b.feedUrl) || 0) - (newest.get(a.feedUrl) || 0) || a.title.localeCompare(b.title));
   // Only each show's newest episodes (same number as the download setting), newest first.
   const keepN = await listLimit();
   const perShow = new Map();
@@ -137,12 +141,13 @@ async function renderLibrary() {
     </form>
     ${subs.length ? `
       <h2 class="section">Your shows</h2>
-      <div class="grid">${subs.map(s => `
-        <button class="tile" data-act="show" data-feed="${esc(s.feedUrl)}">
+      <ul class="shows">${subs.map(s => `
+        <li><button class="show-line" data-act="show" data-feed="${esc(s.feedUrl)}">
           <img src="${esc(s.artwork)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-          <span>${esc(s.title)}</span>
-        </button>`).join('')}
-      </div>
+          <span class="show-name">${esc(s.title)}</span>
+          <span class="show-date">${esc(fmtDate(newest.get(s.feedUrl)))}</span>
+        </button></li>`).join('')}
+      </ul>
       <h2 class="section">New episodes</h2>
       <ul class="list">${(await Promise.all(latest.map(e => episodeRow(e, byFeed.get(e.feedUrl), true)))).join('') || '<li class="empty">You are all caught up.</li>'}</ul>
     ` : `
@@ -442,6 +447,8 @@ function renderMini(s) {
   mini.querySelector('.mini-title').textContent = s.track.title;
   mini.querySelector('.mini-sub').textContent = s.error || (s.loading ? 'Loading…' : (s.track.subtitle || s.track.folder || ''));
   mini.querySelector('.mini-toggle').innerHTML = a.paused ? ICON.play : ICON.pause;
+  mini.querySelector('.mini-back').innerHTML = ICON.back15;
+  mini.querySelector('.mini-fwd').innerHTML = ICON.fwd30;
   mini.querySelector('.mini-progress').style.width = `${pct}%`;
   if ($('#full').classList.contains('open')) renderFull(s);
 }
