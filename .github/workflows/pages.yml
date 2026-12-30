@@ -1,5 +1,6 @@
 # Builds the site and deploys it to GitHub Pages, adding mirrored copies of podcast feeds that
 # block web apps (see tools/mirror.py). Runs on push, every 30 minutes, and when a "mirror:" issue changes.
+# v2 (2026-12-30): Node 24 actions; the deploy step is retried once after a short wait.
 name: Deploy site with feed mirror
 
 on:
@@ -26,9 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -42,12 +43,22 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/mirror.py _site
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      # GitHub sometimes can't find the package it was just given ("No artifacts named
+      # github-pages"). Wait and try once more instead of failing the run.
+      - name: Wait before retrying the deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
 
       # GitHub pauses scheduled workflows after 60 days without commits; nudge it monthly.
       - name: Keep schedule alive
