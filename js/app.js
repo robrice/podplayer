@@ -140,6 +140,10 @@ async function renderLibrary() {
     </form>
     ${subs.length ? `
       <ul class="shows">${(await Promise.all(subs.map(s => showRow(s, newest.get(s.feedUrl), savedIds)))).join('')}</ul>
+      <h2 class="section small">Your shows</h2>
+      <ul class="show-index">${[...subs].sort((a, b) => a.title.localeCompare(b.title)).map(s => `
+        <li><button data-act="show" data-feed="${esc(s.feedUrl)}"><img src="${esc(s.artwork)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(s.title)}</span></button></li>`).join('')}
+      </ul>
     ` : `
       <div class="empty-state">
         <p>Search above to add your first show.</p>
