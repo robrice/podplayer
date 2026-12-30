@@ -20,6 +20,8 @@ const ICON = {
   fwd30: '<svg viewBox="0 0 24 24"><path d="M12 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.5" font-size="6.5" text-anchor="middle">30</text></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M12 3v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   done: '<svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  unplayed: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  saved: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" style="fill:var(--accent)"/><path d="M12 6.5v8.5m0 0l-3.6-3.6M12 15l3.6-3.6M7.5 17.8h9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   played: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.3l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8M18 15v6m-3-3h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3m-7 0l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -182,16 +184,16 @@ async function showRow(show, ep, savedIds) {
   return `<li class="show-row ${listened ? 'played' : 'new'}" data-id="${esc(ep.id)}" data-pub="${ep.pubDate || 0}">
     <button class="show-line" data-act="show" data-feed="${esc(show.feedUrl)}">${art}
       <span class="show-text">
-        <span class="show-name">${esc(show.title)}</span>
+        <span class="show-name" title="${listened ? 'You have played this episode' : 'New: you have not played this episode'}">${esc(show.title)}</span>
         <span class="show-meta">${esc(fmtDate(ep.pubDate))}<span class="show-status">${listened ? ' · Played' : left}</span></span>
       </span>
     </button>
     <div class="row-actions">
-      <button class="icon-btn mark-btn ${listened ? 'on' : ''}" data-act="mark" data-id="${esc(ep.id)}" aria-label="${listened ? 'Played. Mark unplayed' : 'Not played. Mark played'}">${ICON.played}</button>
-      <button class="icon-btn" data-act="dl" data-id="${esc(ep.id)}" aria-label="${saved ? 'Downloaded' : 'Download'}">
-        ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.done : ICON.down}
+      <button class="icon-btn mark-btn ${listened ? 'on' : ''}" data-act="mark" data-id="${esc(ep.id)}" aria-label="${listened ? 'Played. Tap to mark unplayed' : 'Not played yet. Tap to mark played'}">${listened ? ICON.played : ICON.unplayed}</button>
+      <button class="icon-btn" data-act="dl" data-id="${esc(ep.id)}" aria-label="${saved ? 'Downloaded. Tap to delete the download' : 'Download this episode'}">
+        ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.saved : ICON.down}
       </button>
-      <button class="icon-btn play-btn" data-act="play-ep" data-id="${esc(ep.id)}" aria-label="Play">${ICON.play}</button>
+      <button class="icon-btn play-btn" data-act="play-ep" data-id="${esc(ep.id)}" aria-label="Play this episode">${ICON.play}</button>
     </div>
   </li>`;
 }
@@ -209,11 +211,11 @@ async function episodeRow(ep, podcast, showPodcast = false, savedIds = null) {
       <span class="meta">${esc(left)}${ep.played ? ' · Played' : ''}${saved ? ' · Downloaded' : ''}</span>
     </button>
     <div class="row-actions">
-      <button class="icon-btn mark-btn ${ep.played ? 'on' : ''}" data-act="mark" data-id="${esc(ep.id)}" aria-label="${ep.played ? 'Mark unplayed' : 'Mark played'}">${ICON.played}</button>
-      <button class="icon-btn" data-act="dl" data-id="${esc(ep.id)}" aria-label="${saved ? 'Downloaded' : 'Download'}">
-        ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.done : ICON.down}
+      <button class="icon-btn mark-btn ${ep.played ? 'on' : ''}" data-act="mark" data-id="${esc(ep.id)}" aria-label="${ep.played ? 'Played. Tap to mark unplayed' : 'Not played yet. Tap to mark played'}">${ep.played ? ICON.played : ICON.unplayed}</button>
+      <button class="icon-btn" data-act="dl" data-id="${esc(ep.id)}" aria-label="${saved ? 'Downloaded. Tap to delete the download' : 'Download this episode'}">
+        ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.saved : ICON.down}
       </button>
-      <button class="icon-btn play-btn" data-act="play-ep" data-id="${esc(ep.id)}" aria-label="Play">${ICON.play}</button>
+      <button class="icon-btn play-btn" data-act="play-ep" data-id="${esc(ep.id)}" aria-label="Play this episode">${ICON.play}</button>
     </div>
   </li>`;
 }
@@ -363,7 +365,7 @@ function showFolder(folderId) {
         </button>
         <div class="row-actions">
           <button class="icon-btn" data-act="dl-drive" data-folder="${esc(folderId)}" data-id="${esc(t.id)}" aria-label="Download">
-            ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.done : ICON.down}
+            ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.saved : ICON.down}
           </button>
         </div>
       </li>`;
@@ -598,6 +600,12 @@ main.addEventListener('change', async e => {
   toast(`Imported ${ok} of ${urls.length} shows`);
 });
 
+// Hover tooltips (computers only): show each button's description, kept current as it changes.
+document.addEventListener('mouseover', e => {
+  const b = e.target.closest('[aria-label]');
+  if (b) b.title = b.getAttribute('aria-label');
+});
+
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]');
   if (el && /^(play|toggle)/.test(el.dataset.act)) player.unlock();
@@ -693,7 +701,8 @@ document.addEventListener('click', async e => {
       }
       li.classList.toggle('played', played);
       el.classList.toggle('on', played);
-      el.setAttribute('aria-label', played ? 'Mark unplayed' : 'Mark played');
+      el.setAttribute('aria-label', played ? 'Played. Tap to mark unplayed' : 'Not played yet. Tap to mark played');
+      el.innerHTML = played ? ICON.played : ICON.unplayed;
       const metas = li.querySelectorAll('.row-main .meta');
       const last = metas[metas.length - 1];
       if (last) last.textContent = played ? (last.textContent + ' · Played') : last.textContent.replace(' · Played', '');
@@ -806,8 +815,8 @@ downloads.onChange(async ({ id, progress }) => {
     const saved = await downloads.isSaved(id);
     const busy = downloads.progress(id) !== undefined;
     buttons().forEach(b => {
-      b.innerHTML = busy ? '<span class="pct">0%</span>' : saved ? ICON.done : ICON.down;
-      b.setAttribute('aria-label', saved ? 'Downloaded' : 'Download');
+      b.innerHTML = busy ? '<span class="pct">0%</span>' : saved ? ICON.saved : ICON.down;
+      b.setAttribute('aria-label', busy ? 'Downloading…' : saved ? 'Downloaded. Tap to delete the download' : 'Download this episode');
     });
   }
   if (tab !== 'downloads' || stack.length || pending) return;
