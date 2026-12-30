@@ -118,21 +118,20 @@ async function renderLibrary() {
   const subs = await db.getAll('podcasts');
   const all = await db.getAll('episodes');
   const byFeed = new Map(subs.map(s => [s.feedUrl, s]));
-  // Shows with the most recently published episode first (not the most recently listened).
+  // Each show's newest episode; shows with the most recently published episode first
+  // (not the most recently listened).
   const newest = new Map();
-  for (const e of all) if (byFeed.has(e.feedUrl) && e.pubDate > (newest.get(e.feedUrl) || 0)) newest.set(e.feedUrl, e.pubDate);
-  subs.sort((a, b) => (newest.get(b.feedUrl) || 0) - (newest.get(a.feedUrl) || 0) || a.title.localeCompare(b.title));
-  // Only each show's newest episodes (same number as the download setting), newest first.
-  const keepN = await listLimit();
-  const perShow = new Map();
-  const latest = all.filter(e => byFeed.has(e.feedUrl))
-    .sort((a, b) => b.pubDate - a.pubDate)
-    .filter(e => {
-      const n = perShow.get(e.feedUrl) || 0;
-      perShow.set(e.feedUrl, n + 1);
-      return (!keepN || n < keepN) && !e.played;
-    })
-    .slice(0, 15);
+  for (const e of all) if (byFeed.has(e.feedUrl) && e.pubDate >= (newest.get(e.feedUrl)?.pubDate || 0)) newest.set(e.feedUrl, e);
+  // Unplayed shows on top, played below; each group newest episode first.
+  const listened = new Map();
+  for (const s of subs) {
+    const ep = newest.get(s.feedUrl);
+    listened.set(s.feedUrl, !!ep && !!(ep.played || (await player.position(ep.id))?.done));
+  }
+  subs.sort((a, b) => listened.get(a.feedUrl) - listened.get(b.feedUrl)
+    || (newest.get(b.feedUrl)?.pubDate || 0) - (newest.get(a.feedUrl)?.pubDate || 0)
+    || a.title.localeCompare(b.title));
+  const savedIds = new Set(await db.blobKeys());
 
   main.innerHTML = `
     ${header('Podcasts', { actions: '<button class="text-btn" data-act="refresh">Refresh</button>' })}
@@ -140,22 +139,50 @@ async function renderLibrary() {
       <input type="search" name="q" placeholder="Search for a podcast to add" autocomplete="off" enterkeyhint="search">
     </form>
     ${subs.length ? `
-      <h2 class="section">Your shows</h2>
-      <ul class="shows">${subs.map(s => `
-        <li><button class="show-line" data-act="show" data-feed="${esc(s.feedUrl)}">
-          <img src="${esc(s.artwork)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-          <span class="show-name">${esc(s.title)}</span>
-          <span class="show-date">${esc(fmtDate(newest.get(s.feedUrl)))}</span>
-        </button></li>`).join('')}
-      </ul>
-      <h2 class="section">New episodes</h2>
-      <ul class="list">${(await Promise.all(latest.map(e => episodeRow(e, byFeed.get(e.feedUrl), true)))).join('') || '<li class="empty">You are all caught up.</li>'}</ul>
+      <ul class="shows">${(await Promise.all(subs.map(s => showRow(s, newest.get(s.feedUrl), savedIds)))).join('')}</ul>
     ` : `
       <div class="empty-state">
         <p>Search above to add your first show.</p>
         <p class="hint">Moving from Spotify? Search each show by name, or import an OPML file in Settings.</p>
       </div>`}
   `;
+}
+
+// Re-order the show lines in place (unplayed first, then newest) without redrawing the artwork.
+function sortShowRows(ul) {
+  const rows = [...ul.children];
+  rows.sort((a, b) => a.classList.contains('played') - b.classList.contains('played')
+    || Number(b.dataset.pub || 0) - Number(a.dataset.pub || 0));
+  rows.forEach(li => ul.appendChild(li));
+}
+
+// One line per show: artwork, name, newest episode's date and status; buttons act on that episode.
+async function showRow(show, ep, savedIds) {
+  const art = `<img src="${esc(show.artwork)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  if (!ep) {
+    return `<li class="show-row"><button class="show-line" data-act="show" data-feed="${esc(show.feedUrl)}">${art}
+      <span class="show-text"><span class="show-name">${esc(show.title)}</span><span class="show-meta">No episodes yet</span></span></button></li>`;
+  }
+  const pos = await player.position(ep.id);
+  const listened = !!(ep.played || pos?.done);
+  const left = !listened && pos && pos.t > 5 && ep.duration ? ` · ${fmtDur(ep.duration - pos.t)} left` : '';
+  const saved = savedIds.has(ep.id);
+  const prog = downloads.progress(ep.id);
+  return `<li class="show-row ${listened ? 'played' : 'new'}" data-id="${esc(ep.id)}" data-pub="${ep.pubDate || 0}">
+    <button class="show-line" data-act="show" data-feed="${esc(show.feedUrl)}">${art}
+      <span class="show-text">
+        <span class="show-name">${esc(show.title)}</span>
+        <span class="show-meta">${esc(fmtDate(ep.pubDate))}<span class="show-status">${listened ? ' · Played' : left}</span></span>
+      </span>
+    </button>
+    <div class="row-actions">
+      <button class="icon-btn mark-btn ${listened ? 'on' : ''}" data-act="mark" data-id="${esc(ep.id)}" aria-label="${listened ? 'Played. Mark unplayed' : 'Not played. Mark played'}">${ICON.played}</button>
+      <button class="icon-btn" data-act="dl" data-id="${esc(ep.id)}" aria-label="${saved ? 'Downloaded' : 'Download'}">
+        ${prog !== undefined ? `<span class="pct">${Math.round(prog * 100)}%</span>` : saved ? ICON.done : ICON.down}
+      </button>
+      <button class="icon-btn play-btn" data-act="play-ep" data-id="${esc(ep.id)}" aria-label="Play">${ICON.play}</button>
+    </div>
+  </li>`;
 }
 
 async function episodeRow(ep, podcast, showPodcast = false, savedIds = null) {
@@ -632,6 +659,19 @@ document.addEventListener('click', async e => {
       const ep = await db.get('episodes', id);
       const played = !ep.played;
       await pods.setPlayed(id, played);
+      // Marking an episode played removes its download too (same setting as finishing it).
+      if (played && player.getState().track?.id !== id && await db.kv.get('deleteAfterPlay', true)) await downloads.remove(id);
+      const showLi = el.closest('li.show-row');
+      if (showLi) {
+        showLi.classList.toggle('played', played);
+        showLi.classList.toggle('new', !played);
+        el.classList.toggle('on', played);
+        el.setAttribute('aria-label', played ? 'Played. Mark unplayed' : 'Not played. Mark played');
+        showLi.querySelector('.show-status').textContent = played ? ' · Played' : '';
+        sortShowRows(showLi.parentElement);
+        toast(played ? 'Marked played' : 'Marked unplayed');
+        break;
+      }
       const li = el.closest('li.row');
       if (played && tab === 'podcasts' && !stack.length) {
         const list = li.parentElement;
