@@ -118,18 +118,15 @@ async function renderLibrary() {
   const subs = await db.getAll('podcasts');
   const all = await db.getAll('episodes');
   const byFeed = new Map(subs.map(s => [s.feedUrl, s]));
-  // Each show's newest episode; shows with the most recently published episode first
-  // (not the most recently listened).
-  const newest = new Map();
-  for (const e of all) if (byFeed.has(e.feedUrl) && e.pubDate >= (newest.get(e.feedUrl)?.pubDate || 0)) newest.set(e.feedUrl, e);
+  // Each line stands for the show's latest unplayed episode (or its newest one, if all are played).
+  const eps = new Map();
+  for (const e of all) if (byFeed.has(e.feedUrl)) (eps.get(e.feedUrl) || eps.set(e.feedUrl, []).get(e.feedUrl)).push(e);
+  const recent = (await listLimit()) || 2;
+  const pick = new Map();
+  for (const s of subs) pick.set(s.feedUrl, await rowEpisode(eps.get(s.feedUrl) || [], recent));
   // Unplayed shows on top, played below; each group newest episode first.
-  const listened = new Map();
-  for (const s of subs) {
-    const ep = newest.get(s.feedUrl);
-    listened.set(s.feedUrl, !!ep && !!(ep.played || (await player.position(ep.id))?.done));
-  }
-  subs.sort((a, b) => listened.get(a.feedUrl) - listened.get(b.feedUrl)
-    || (newest.get(b.feedUrl)?.pubDate || 0) - (newest.get(a.feedUrl)?.pubDate || 0)
+  subs.sort((a, b) => pick.get(a.feedUrl).listened - pick.get(b.feedUrl).listened
+    || (pick.get(b.feedUrl).ep?.pubDate || 0) - (pick.get(a.feedUrl).ep?.pubDate || 0)
     || a.title.localeCompare(b.title));
   const savedIds = new Set(await db.blobKeys());
 
@@ -139,7 +136,7 @@ async function renderLibrary() {
       <input type="search" name="q" placeholder="Search for a podcast to add" autocomplete="off" enterkeyhint="search">
     </form>
     ${subs.length ? `
-      <ul class="shows">${(await Promise.all(subs.map(s => showRow(s, newest.get(s.feedUrl), savedIds)))).join('')}</ul>
+      <ul class="shows">${(await Promise.all(subs.map(s => showRow(s, pick.get(s.feedUrl).ep, savedIds)))).join('')}</ul>
       <h2 class="section small">Your shows</h2>
       <ul class="show-index">${[...subs].sort((a, b) => a.title.localeCompare(b.title)).map(s => `
         <li><button data-act="show" data-feed="${esc(s.feedUrl)}"><img src="${esc(s.artwork)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(s.title)}</span></button></li>`).join('')}
@@ -150,6 +147,16 @@ async function renderLibrary() {
         <p class="hint">Moving from Spotify? Search each show by name, or import an OPML file in Settings.</p>
       </div>`}
   `;
+}
+
+// The episode a show's line stands for: the latest unplayed one among its newest `recent`
+// episodes (older back-catalogue episodes don't count), else the newest episode.
+async function rowEpisode(list, recent) {
+  list = [...list].sort((a, b) => b.pubDate - a.pubDate);
+  for (const e of list.slice(0, recent)) {
+    if (!e.played && !(await player.position(e.id))?.done) return { ep: e, listened: false };
+  }
+  return { ep: list[0], listened: !!list[0] };
 }
 
 // Re-order the show lines in place (unplayed first, then newest) without redrawing the artwork.
@@ -667,12 +674,12 @@ document.addEventListener('click', async e => {
       if (played && player.getState().track?.id !== id && await db.kv.get('deleteAfterPlay', true)) await downloads.remove(id);
       const showLi = el.closest('li.show-row');
       if (showLi) {
-        showLi.classList.toggle('played', played);
-        showLi.classList.toggle('new', !played);
-        el.classList.toggle('on', played);
-        el.setAttribute('aria-label', played ? 'Played. Mark unplayed' : 'Not played. Mark played');
-        showLi.querySelector('.show-status').textContent = played ? ' · Played' : '';
-        sortShowRows(showLi.parentElement);
+        // The line may now stand for a different episode (the next unplayed one): redraw just it.
+        const show = await db.get('podcasts', ep.feedUrl);
+        const { ep: next } = await rowEpisode(await db.byIndex('episodes', 'feedUrl', ep.feedUrl), (await listLimit()) || 2);
+        const ul = showLi.parentElement;
+        showLi.outerHTML = await showRow(show, next, new Set(await db.blobKeys()));
+        sortShowRows(ul);
         toast(played ? 'Marked played' : 'Marked unplayed');
         break;
       }
