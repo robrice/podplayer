@@ -787,8 +787,8 @@ document.addEventListener('click', async e => {
       a.click();
       break;
     }
-    case 'open-full': $('#full').classList.add('open'); renderFull(player.getState()); break;
-    case 'close-full': $('#full').classList.remove('open'); break;
+    case 'open-full': openFull(); break;
+    case 'close-full': closeFull(); break;
     case 'toggle': player.toggle(); break;
     case 'seek': player.seekBy(Number(el.dataset.sec)); break;
     case 'next': player.playNext(); break;
@@ -798,6 +798,43 @@ document.addEventListener('click', async e => {
       break;
   }
 });
+
+// Full player: open/close, plus swipe down (from the top of the page) and the phone/browser Back gesture close it.
+function openFull() {
+  const full = $('#full');
+  if (full.classList.contains('open')) return;
+  full.classList.add('open');
+  full.scrollTop = 0;
+  renderFull(player.getState());
+  history.pushState({ full: true }, '');
+}
+function closeFull(fromHistory = false) {
+  const full = $('#full');
+  if (!full.classList.contains('open')) return;
+  full.classList.remove('open');
+  full.style.transform = '';
+  if (!fromHistory && history.state?.full) history.back();
+}
+window.addEventListener('popstate', () => closeFull(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFull(); });
+{
+  const full = $('#full');
+  let y0 = null, dy = 0;
+  full.addEventListener('touchstart', e => {
+    y0 = (full.scrollTop <= 0 && !e.target.closest('input, select')) ? e.touches[0].clientY : null; dy = 0;
+  }, { passive: true });
+  full.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0) { full.style.transition = 'none'; full.style.transform = `translateY(${dy}px)`; }
+  }, { passive: true });
+  full.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    full.style.transition = ''; full.style.transform = '';
+    if (dy > 90) closeFull();
+    y0 = null;
+  });
+}
 
 $('#full').addEventListener('change', e => {
   const act = e.target.dataset.act;

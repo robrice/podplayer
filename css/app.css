@@ -168,6 +168,10 @@ select { width: auto; padding: 6px 10px; }
 .full { background: var(--bg); overflow-y: auto; padding: calc(var(--safe-t) + 8px) 20px calc(var(--safe-b) + 24px); }
 .full.open, .sheet.open { transform: none; }
 .grab { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 6px auto 14px; padding: 10px 0; background-clip: content-box; }
+.full-top { position: sticky; top: calc(-1 * (var(--safe-t) + 8px)); z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 -20px 6px; padding: 4px 12px; background: var(--bg); }
+.full-close { justify-self: start; display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 10px 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.full-close svg { width: 26px; height: 26px; }
+.full-label { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .full-art { width: min(78vw, 340px); aspect-ratio: 1; object-fit: cover; border-radius: 18px; margin: 8px auto 18px; box-shadow: var(--shadow); background: var(--surface-2); }
 .full h2 { font-size: 20px; margin: 4px 0 14px; }
 .scrub { width: 100%; accent-color: var(--accent); }
