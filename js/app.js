@@ -5,7 +5,7 @@ import * as drive from './drive.js';
 import * as downloads from './downloads.js';
 import * as player from './player.js';
 import { CONFIG } from './config.js';
-import { mirrorRequestUrl } from './net.js';
+import { mirrorRequestUrl, isPrivateFeed } from './net.js';
 import * as sync from './sync.js';
 import { touch } from './events.js';
 
@@ -135,7 +135,7 @@ async function renderLibrary() {
   main.innerHTML = `
     ${header('Podcasts', { actions: '<button class="text-btn" data-act="refresh">Refresh</button>' })}
     <form class="search" data-act="search">
-      <input type="search" name="q" placeholder="Search for a podcast to add" autocomplete="off" enterkeyhint="search">
+      <input type="search" name="q" placeholder="Search for a podcast, or paste its feed link" autocomplete="off" enterkeyhint="search">
     </form>
     ${subs.length ? `
       <ul class="shows">${(await Promise.all(subs.map(s => showRow(s, pick.get(s.feedUrl).ep, savedIds)))).join('')}</ul>
@@ -220,13 +220,21 @@ async function episodeRow(ep, podcast, showPodcast = false, savedIds = null) {
   </li>`;
 }
 
+// A pasted feed link: read the feed once to show its name and picture before adding it.
+async function feedLink(url) {
+  const { podcast } = await pods.loadFeed(url);
+  return [{ feedUrl: url, title: podcast.title, author: podcast.author, artwork: podcast.artwork }];
+}
+
 function showSearch(q) {
+  const isLink = /^https?:\/\/\S+$/i.test(q);
+  const label = isLink ? 'Feed link' : `“${q}”`;   // private links carry a key: don't print them
   push(async () => {
-    main.innerHTML = `${header(`“${q}”`, { back: true })}<p class="loading">Searching…</p>`;
+    main.innerHTML = `${header(label, { back: true })}<p class="loading">${isLink ? 'Reading the feed…' : 'Searching…'}</p>`;
     try {
-      const results = await pods.search(q);
+      const results = isLink ? await feedLink(q) : await pods.search(q);
       const subs = new Set((await db.getAll('podcasts')).map(p => p.feedUrl));
-      main.innerHTML = `${header(`“${q}”`, { back: true })}
+      main.innerHTML = `${header(label, { back: true })}
         <ul class="list">${results.map(r => `
           <li class="row">
             <img class="thumb" src="${esc(r.artwork)}" alt="" loading="lazy">
@@ -236,7 +244,7 @@ function showSearch(q) {
               : `<button class="pill" data-act="subscribe" data-feed="${esc(r.feedUrl)}" data-art="${esc(r.artwork)}" data-title="${esc(r.title)}">Add</button>`}</div>
           </li>`).join('') || '<li class="empty">No shows found.</li>'}</ul>`;
     } catch (e) {
-      main.innerHTML = `${header('Search', { back: true })}<p class="error">${esc(e.message)}</p>`;
+      main.innerHTML = `${header('Search', { back: true })}<p class="error">${isLink ? `Couldn't read that feed link: ${esc(e.message)}` : esc(e.message)}</p>`;
     }
   });
 }
@@ -292,6 +300,7 @@ async function showNotes(id) {
 
 // A show's server blocks web apps: offer the GitHub feed mirror.
 function showBlocked(feedUrl, title) {
+  if (isPrivateFeed(feedUrl)) { toast(`Couldn't load ${title || 'this private feed'}. Try again in a minute.`); return; }
   const sheet = $('#sheet');
   sheet.innerHTML = `<div class="sheet-card">
       <button class="grab" data-act="close-sheet" aria-label="Close"></button>

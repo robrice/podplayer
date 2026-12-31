@@ -1,7 +1,7 @@
 // Offline audio, stored on the phone in IndexedDB.
 import * as db from './db.js';
 import { fetchBlob } from './drive.js';
-import { candidates } from './net.js';
+import { candidates, audioAddress } from './net.js';
 import { trackFor } from './podcasts.js';
 
 const listeners = new Set();
@@ -27,13 +27,21 @@ export async function save(track) {
       blob = await fetchBlob(track.driveId);
     } else {
       // The feed proxy carries text only, so audio must come straight from the show's host.
+      // Last try: the address the link redirects to (the relay looks it up; the audio doesn't pass through it).
       let res;
-      for (const url of candidates(track.audioUrl)) {
+      const tries = candidates(track.audioUrl);
+      for (let i = 0; i < tries.length; i++) {
+        const url = tries[i];
         try {
           res = await fetch(url);
           if (res.ok) break;
         } catch { /* blocked: try the next address */ }
         res = null;
+        if (i === tries.length - 1 && !tries.extra) {
+          tries.extra = true;
+          const final = await audioAddress(track.audioUrl);
+          if (final) tries.push(final);
+        }
       }
       if (!res) throw new Error("this show doesn't allow downloads (it still streams)");
       blob = await readWithProgress(res, track);

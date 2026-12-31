@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Private feed test</title>
+<pre id="out">running</pre>
+<script type="module">
+  // Pass the feed link after '#' (never saved in this file). Checks a private feed loads through the
+  // built-in relay only (no public relay, no GitHub mirror) and its audio can be downloaded.
+  import { fetchFeedText, isPrivateFeed, audioAddress } from '../js/net.js';
+  import { parseFeed } from '../js/podcasts.js';
+  const out = document.getElementById('out');
+  const seen = [];
+  const realFetch = window.fetch;
+  window.fetch = (u, o) => { seen.push(String(u).split('?')[0]); return realFetch(u, o); };
+  const feed = decodeURIComponent(location.hash.slice(1));
+  const r = { checks: {} };
+  r.checks.privateDetected = isPrivateFeed(feed);
+  r.checks.publicNotPrivate = !isPrivateFeed('https://feeds.megaphone.fm/GLT4787413333');
+  try {
+    const { text, route } = await fetchFeedText(feed);
+    const { podcast, episodes } = parseFeed(text, feed);
+    r.route = route.via;
+    r.title = podcast.title;
+    r.episodes = episodes.length;
+    r.newest = episodes.sort((a, b) => b.pubDate - a.pubDate)[0]?.title;
+    try {
+      const ctrl = new AbortController();
+      const final = await audioAddress(episodes[0].audioUrl);
+      r.audioHost = final && new URL(final).host;
+      const res = await realFetch(final || episodes[0].audioUrl, { signal: ctrl.signal });
+      r.audioDownload = res.ok ? 'ok' : `HTTP ${res.status}`;
+      ctrl.abort();
+    } catch (e) { r.audioDownload = `blocked: ${e.message}`; }
+  } catch (e) { r.error = e.message; }
+  r.publicRelayUsed = seen.some(u => u.includes('allorigins'));
+  r.mirrorUsed = seen.some(u => u.includes('/mirror/'));
+  r.hosts = [...new Set(seen.map(u => new URL(u, location.href).host))];
+  out.textContent = 'DONE ' + JSON.stringify(r, null, 1);
+</script>

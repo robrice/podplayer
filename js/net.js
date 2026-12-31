@@ -51,13 +51,31 @@ export function mirrorRequestUrl(feedUrl, title = '') {
   return `https://github.com/${CONFIG.repo}/issues/new?${params}`;
 }
 
+// Where an audio link really ends up, asked of the built-in relay (it follows the redirects
+// without downloading). For hosts whose first hop blocks web apps but whose file server allows them.
+export async function audioAddress(url) {
+  if (!CONFIG.relay) return null;
+  try {
+    const res = await fetch(`${CONFIG.relay}?where=${encodeURIComponent(url)}`);
+    if (!res.ok) return null;
+    const { url: final } = await res.json();
+    return final && final !== url ? final : null;
+  } catch { return null; }
+}
+
+// Paid/private feed links carry a personal key: never hand them to the public relay or the
+// public GitHub mirror (which would publish the feed on the website).
+export const isPrivateFeed = url => /\/private\/|[?&](token|key|auth|access_token|uid)=/i.test(url);
+
 async function routes(url) {
+  const secret = isPrivateFeed(url);
   const list = candidates(url).map(u => ({ via: u === url ? 'direct' : 'embedded', url: u }));
-  const copy = await mirrored(url);
+  if (CONFIG.relay) list.push({ via: 'own-relay', url: `${CONFIG.relay}?url=${encodeURIComponent(url)}` });
+  const copy = secret ? null : await mirrored(url);
   if (copy) list.push({ via: 'mirror', url: copy });
   const own = (await db.kv.get('proxy', CONFIG.proxy)) || '';
   if (own) list.push({ via: 'proxy', url: `${own}?url=${encodeURIComponent(url)}` });
-  list.push({ via: 'relay', url: PUBLIC_RELAY(url) });
+  if (!secret) list.push({ via: 'relay', url: PUBLIC_RELAY(url) });
   return list;
 }
 

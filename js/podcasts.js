@@ -57,7 +57,7 @@ export function parseFeed(xmlText, feedUrl) {
   const rssImage = direct('image');
   const podcast = {
     feedUrl,
-    title: direct('title')?.textContent.trim() || feedUrl,
+    title: (direct('title')?.textContent || '').replace(/\(private feed for [^)]*\)/i, '').replace(/\s+/g, ' ').trim() || 'Podcast',
     author: [...channel.children].find(c => c.localName === 'author' && c.namespaceURI === ITUNES_NS)?.textContent.trim() || '',
     artwork: chImageEl?.getAttribute('href') || (rssImage ? text(rssImage, 'url') : ''),
     description: direct('description')?.textContent.trim() || '',

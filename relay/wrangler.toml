@@ -1,0 +1,7 @@
+# VERSION 2 (2026-12-31) podplayer-relay: Cloudflare Worker that hands podcast feeds to the Podplayer web app
+# for shows whose feed servers block web apps (no CORS header), e.g. Substack private feeds.
+# Deploy: cd relay && npx wrangler deploy
+name = "podplayer-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
